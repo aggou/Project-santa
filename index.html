@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secret Santa - Οργάνωση Κλήρωσης</title>
+    <!-- Φόρτωση Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+        :root {
+            --bg-cream: #fcf9f2;
+            --festive-red: #8b1e24;
+            --festive-red-light: #a8282f;
+            --festive-green: #164232;
+            --festive-gold: #c9973e;
+            --festive-gold-light: #f3e5c3;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-cream);
+            color: #2d2621;
+            overflow-x: hidden;
+        }
+
+        /* Εορταστικό background pattern */
+        .bg-festive-pattern {
+            background-image: radial-gradient(var(--festive-gold) 0.75px, transparent 0.75px);
+            background-size: 24px 24px;
+            background-opacity: 0.15;
+        }
+
+        /* Animations για το Confetti & Reveal */
+        @keyframes popIn {
+            0% { transform: scale(0.85); opacity: 0; }
+            70% { transform: scale(1.03); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .animate-pop {
+            animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        #confetti-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1ede2;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #c9973e;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between">
+
+    <!-- Canvas για το confetti εφέ -->
+    <canvas id="confetti-canvas"></canvas>
+
+    <!-- Ειδοποίηση Toast (αντί για alert) -->
+    <div id="toast" class="fixed bottom-5 left-1/2 transform -translate-x-1/2 bg-[#164232] text-white px-5 py-3 rounded-2xl shadow-xl z-50 transition-all duration-300 opacity-0 pointer-events-none flex items-center gap-2 text-sm font-medium border border-[#c9973e]">
+        <span id="toast-icon">✅</span>
+        <span id="toast-msg">Μήνυμα</span>
+    </div>
+
+    <!-- Header -->
+    <header class="bg-[#8b1e24] text-[#fcf9f2] shadow-lg border-b-4 border-[#c9973e] relative overflow-hidden">
+        <div class="max-w-3xl mx-auto px-4 py-8 text-center relative z-10">
+            <div class="inline-flex items-center justify-center w-14 h-14 rounded-full bg-[#fcf9f2] text-3xl shadow-md mb-3 border-2 border-[#c9973e]">
+                🎅
+            </div>
+            <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#f3e5c3]">
+                Secret Santa
+            </h1>
+            <p class="mt-2 text-sm sm:text-base text-[#fcf9f2]/90 max-w-md mx-auto">
+                Οργανώστε εύκολα, γρήγορα και με ασφάλεια την ανταλλαγή δώρων σας (έως 15 άτομα).
+            </p>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-3xl w-full mx-auto px-4 py-8 space-y-6">
+
+        <!-- ΕΙΔΙΚΗ ΠΡΟΒΟΛΗ: Όταν ο χρήστης ανοίγει ένα Μυστικό Link (#gift=...) -->
+        <section id="secret-link-view" class="hidden bg-white rounded-3xl shadow-xl p-6 sm:p-10 text-center border-2 border-[#c9973e] animate-pop">
+            <div class="text-5xl mb-4">🎁</div>
+            <h2 class="text-2xl font-bold text-[#8b1e24] mb-2">Καλώς ήρθες, <span id="sl-giver-name">...</span>!</h2>
+            <p class="text-gray-600 mb-6">Έχεις ένα μυστικό μήνυμα για το Secret Santa.</p>
+
+            <div id="sl-hidden-box" class="bg-[#fcf9f2] border border-[#e6dcc3] rounded-2xl p-6 mb-6">
+                <p class="text-sm text-gray-700 mb-4">Βεβαιώσου ότι δεν κοιτάει κανείς άλλος την οθόνη σου και πάτησε το κουμπί:</p>
+                <button onclick="revealSecretLinkGift()" class="w-full sm:w-auto px-8 py-4 bg-[#164232] hover:bg-[#1e5742] text-white font-bold rounded-2xl shadow-lg transition transform active:scale-95 text-lg">
+                    Αποκάλυψη Δώρου ✨
+                </button>
+            </div>
+
+            <div id="sl-revealed-box" class="hidden bg-[#fcf9f2] border-2 border-[#c9973e] rounded-2xl p-6 mb-6 animate-pop">
+                <p class="text-sm uppercase tracking-wider text-[#8b1e24] font-semibold mb-1">Πρέπει να πάρεις δώρο στον/στην:</p>
+                <div id="sl-receiver-name" class="text-3xl sm:text-4xl font-extrabold text-[#164232] my-3">...</div>
+                <div id="sl-details" class="text-sm text-gray-600 mt-4 pt-4 border-t border-[#e6dcc3] space-y-1"></div>
+            </div>
+
+            <button onclick="exitSecretLinkView()" class="text-sm text-gray-500 hover:text-[#8b1e24] underline font-medium">
+                Δημιουργία νέας κλήρωσης
+            </button>
+        </section>
+
+        <!-- ΚΥΡΙΑ ΕΦΑΡΜΟΓΗ (Οργάνωση & Κλήρωση) -->
+        <div id="organizer-app" class="space-y-6">
+
+            <!-- Βήμα 1: Ρυθμίσεις (Προαιρετικά) -->
+            <section class="bg-white rounded-3xl shadow-md p-5 sm:p-6 border border-[#e6dcc3]">
+                <div class="flex items-center gap-2 mb-4">
+                    <span class="bg-[#c9973e]/20 text-[#8b1e24] w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm">1</span>
+                    <h2 class="text-lg font-bold text-[#164232]">Λεπτομέρειες (Προαιρετικά)</h2>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Μέγιστο Budget</label>
+                        <input type="text" id="budget-input" placeholder="π.χ. 15€" class="w-full px-4 py-3 rounded-xl bg-[#fcf9f2] border border-[#e0d6be] focus:outline-none focus:ring-2 focus:ring-[#c9973e] transition">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 uppercase mb-1">Ημερομηνία / Μήνυμα</label>
+                        <input type="text" id="date-input" placeholder="π.χ. Παραμονή Πρωτοχρονιάς" class="w-full px-4 py-3 rounded-xl bg-[#fcf9f2] border border-[#e0d6be] focus:outline-none focus:ring-2 focus:ring-[#c9973e] transition">
+                    </div>
+                </div>
+            </section>
+
+            <!-- Βήμα 2: Συμμετέχοντες -->
+            <section class="bg-white rounded-3xl shadow-md p-5 sm:p-6 border border-[#e6dcc3]">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center gap-2">
+                        <span class="bg-[#c9973e]/20 text-[#8b1e24] w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm">2</span>
+                        <h2 class="text-lg font-bold text-[#164232]">Συμμετέχοντες</h2>
+                    </div>
+                    <span id="participant-count" class="px-3 py-1 bg-[#164232] text-[#f3e5c3] text-xs font-bold rounded-full">0 / 15</span>
+                </div>
+
+                <form id="add-participant-form" class="flex gap-2 mb-4">
+                    <input type="text" id="name-input" placeholder="Όνομα (π.χ. Μαρία)" maxlength="25" class="flex-grow px-4 py-3 rounded-xl bg-[#fcf9f2] border border-[#e0d6be] focus:outline-none focus:ring-2 focus:ring-[#c9973e] transition">
+                    <button type="submit" id="add-btn" class="px-5 py-3 bg-[#8b1e24] hover:bg-[#a8282f] text-white font-semibold rounded-xl shadow transition transform active:scale-95 whitespace-nowrap">
+                        + Προσθήκη
+                    </button>
+                </form>
+
+                <!-- Λίστα συμμετεχόντων -->
+                <div id="participants-list" class="flex flex-wrap gap-2 min-h-[44px]">
+                    <p id="empty-participants-msg" class="text-sm text-gray-400 italic py-2">Δεν έχουν προστεθεί ακόμα άτομα. Πρόσθεσε τουλάχιστον 3 για να ξεκινήσεις.</p>
+                </div>
+            </section>
+
+            <!-- Βήμα 3: Εξαιρέσεις -->
+            <section id="exclusions-section" class="bg-white rounded-3xl shadow-md p-5 sm:p-6 border border-[#e6dcc3]">
+                <div class="flex items-center gap-2 mb-4">
+                    <span class="bg-[#c9973e]/20 text-[#8b1e24] w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm">3</span>
+                    <h2 class="text-lg font-bold text-[#164232]">Εξαιρέσεις (Προαιρετικά)</h2>
+                </div>
+                <p class="text-xs text-gray-500 mb-3">Όρισε ποιος ΔΕΝ θέλεις να τύχει με ποιον (π.χ. ζευγάρια ή αδέρφια).</p>
+                
+                <div class="flex flex-col sm:flex-row gap-2 mb-4">
+                    <select id="ex-giver" class="flex-1 px-3 py-3 rounded-xl bg-[#fcf9f2] border border-[#e0d6be] focus:outline-none focus:ring-2 focus:ring-[#c9973e] text-sm">
+                        <option value="">Επίλεξε άτομο...</option>
+                    </select>
+                    <div class="flex items-center justify-center text-xs font-bold text-[#8b1e24] px-1">να μην τύχει με</div>
+                    <select id="ex-receiver" class="flex-1 px-3 py-3 rounded-xl bg-[#fcf9f2] border border-[#e0d6be] focus:outline-none focus:ring-2 focus:ring-[#c9973e] text-sm">
+                        <option value="">Επίλεξε άτομο...</option>
+                    </select>
+                    <button type="button" onclick="addExclusion()" class="px-4 py-3 bg-[#c9973e] hover:bg-[#b58634] text-white font-semibold rounded-xl shadow transition text-sm whitespace-nowrap">
+                        Προσθήκη
+                    </button>
+                </div>
+
+                <!-- Λίστα εξαιρέσεων -->
+                <div id="exclusions-list" class="space-y-2"></div>
+            </section>
+
+            <!-- Κουμπί Κλήρωσης -->
+            <div class="text-center pt-2">
+                <button onclick="runDraw()" class="w-full sm:w-auto px-10 py-4 bg-[#164232] hover:bg-[#1e5742] text-[#f3e5c3] text-lg font-bold rounded-2xl shadow-xl border-2 border-[#c9973e] transition transform hover:-translate-y-0.5 active:scale-95 flex items-center justify-center gap-3 mx-auto">
+                    <span>🎲</span> Κάνε την Κλήρωση
+                </button>
+            </div>
+
+            <!-- Ενότητα Αποτελεσμάτων (Εμφανίζεται μετά την κλήρωση) -->
+            <section id="results-section" class="hidden bg-white rounded-3xl shadow-xl p-5 sm:p-8 border-2 border-[#c9973e] animate-pop">
+                <div class="text-center mb-6">
+                    <h2 class="text-2xl font-extrabold text-[#8b1e24]">Η κλήρωση ολοκληρώθηκε! 🎉</h2>
+                    <p class="text-sm text-gray-600 mt-1">Διάλεξε πώς θέλεις να μοιράσεις τα αποτελέσματα:</p>
+                </div>
+
+                <!-- Tabs Επιλογής -->
+                <div class="flex bg-[#fcf9f2] p-1.5 rounded-2xl border border-[#e0d6be] mb-6 max-w-md mx-auto">
+                    <button id="tab-pass" onclick="switchTab('pass')" class="flex-1 py-2.5 px-3 rounded-xl text-sm font-bold transition bg-[#8b1e24] text-white shadow">
+                        📱 Πέρνα το κινητό
+                    </button>
+                    <button id="tab-links" onclick="switchTab('links')" class="flex-1 py-2.5 px-3 rounded-xl text-sm font-bold transition text-gray-600 hover:text-[#8b1e24]">
+                        💬 Viber / Links
+                    </button>
+                </div>
+
+                <!-- Tab 1: Pass & Reveal -->
+                <div id="view-pass" class="space-y-4">
+                    <p class="text-xs text-center text-gray-500 mb-3">Ο κάθε συμμετέχων πατάει το όνομά του για να δει το αποτέλεσμα κρυφά.</p>
+                    <div id="pass-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+                </div>
+
+                <!-- Tab 2: Μυστικά Links & Αντιγραφή -->
+                <div id="view-links" class="hidden space-y-3">
+                    <p class="text-xs text-center text-gray-500 mb-3">Αντίγραψε το <strong>Μυστικό Link</strong> (για να μην φαίνεται το όνομα στο μήνυμα) ή το έτοιμο κείμενο για αποστολή.</p>
+                    <div id="links-list" class="space-y-2.5"></div>
+                </div>
+
+                <!-- Κουμπί Επαναφοράς -->
+                <div class="mt-8 pt-4 border-t border-gray-100 text-center">
+                    <button onclick="runDraw()" class="text-sm font-semibold text-[#8b1e24] hover:underline">
+                        🔄 Επανάληψη κλήρωσης με τα ίδια άτομα
+                    </button>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <!-- Modal για "Πέρνα το κινητό" (Pass & Reveal) -->
+    <div id="reveal-modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl border-2 border-[#c9973e] animate-pop">
+            <!-- Βήμα επιβεβαίωσης -->
+            <div id="modal-step-confirm">
+                <div class="text-4xl mb-3">🤫</div>
+                <h3 class="text-xl font-bold text-[#164232] mb-2">Είσαι ο/η <span id="modal-giver-name" class="text-[#8b1e24]">...</span>;</h3>
+                <p class="text-sm text-gray-600 mb-6">Βεβαιώσου ότι δεν κοιτάει κανείς άλλος την οθόνη!</p>
+                <div class="flex flex-col gap-2">
+                    <button onclick="showActualGift()" class="w-full py-3.5 bg-[#164232] hover:bg-[#1e5742] text-white font-bold rounded-xl shadow transition">
+                        Ναι, δείξε μου! 🎁
+                    </button>
+                    <button onclick="closeModal()" class="w-full py-2.5 text-sm text-gray-500 hover:text-gray-700 font-medium">
+                        Ακύρωση
+                    </button>
+                </div>
+            </div>
+
+            <!-- Βήμα αποκάλυψης -->
+            <div id="modal-step-result" class="hidden">
+                <div class="text-4xl mb-2">🎄</div>
+                <p class="text-xs uppercase tracking-wider font-semibold text-[#8b1e24]">Θα πάρεις δώρο στον/στην:</p>
+                <div id="modal-receiver-name" class="text-3xl font-extrabold text-[#164232] my-4 p-4 bg-[#fcf9f2] rounded-2xl border border-[#e6dcc3]">...</div>
+                <div id="modal-extra-info" class="text-xs text-gray-500 mb-5 space-y-1"></div>
+                <button onclick="finishReveal()" class="w-full py-3.5 bg-[#8b1e24] hover:bg-[#a8282f] text-white font-bold rounded-xl shadow transition">
+                    Το είδα, απόκρυψη! 🔒
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="text-center py-6 text-xs text-gray-500">
+        Φτιαγμένο με γιορτινή διάθεση ✨ | Όλα τα δεδομένα παραμένουν στον browser σου.
+    </footer>
+
+    <script>
+        // Κατάσταση εφαρμογής (State)
+        const MAX_PARTICIPANTS = 15;
+        let participants = [];
+        let exclusions = []; // { giver, receiver }
+        let drawResults = {}; // { giver: receiver }
+        let revealedSet = new Set(); // Ποιοι το είδαν στο "Πέρνα το κινητό"
+        let activeModalGiver = null;
+
+        // DOM Elements
+        const form = document.getElementById('add-participant-form');
+        const nameInput = document.getElementById('name-input');
+        const participantsList = document.getElementById('participants-list');
+        const emptyMsg = document.getElementById('empty-participants-msg');
+        const countBadge = document.getElementById('participant-count');
+        const exGiverSelect = document.getElementById('ex-giver');
+        const exReceiverSelect = document.getElementById('ex-receiver');
+        const exclusionsList = document.getElementById('exclusions-list');
+        const resultsSection = document.getElementById('results-section');
+
+        // Αρχικοποίηση & έλεγχος για Μυστικό Link στο URL (#gift=...)
+        window.addEventListener('DOMContentLoaded', () => {
+            checkHashForSecretLink();
+        });
+
+        function checkHashForSecretLink() {
+            const hash = window.location.hash;
+            if (hash && hash.startsWith('#gift=')) {
+                try {
+                    const encoded = hash.replace('#gift=', '');
+                    // Αποκωδικοποίηση Base64 με υποστήριξη UTF-8 (Ελληνικά)
+                    const decodedStr = decodeURIComponent(escape(atob(encoded)));
+                    const data = JSON.parse(decodedStr);
+                    
+                    if (data && data.g && data.r) {
+                        document.getElementById('organizer-app').classList.add('hidden');
+                        document.getElementById('secret-link-view').classList.remove('hidden');
+                        document.getElementById('sl-giver-name').textContent = data.g;
+                        document.getElementById('sl-receiver-name').textContent = data.r;
+                        
+                        const detailsEl = document.getElementById('sl-details');
+                        let infoHtml = '';
+                        if (data.b) infoHtml += `<p><strong>Budget:</strong> ${escapeHtml(data.b)}</p>`;
+                        if (data.d) infoHtml += `<p><strong>Πότε:</strong> ${escapeHtml(data.d)}</p>`;
+                        detailsEl.innerHTML = infoHtml;
+                    }
+                } catch (e) {
+                    showToast('Μη έγκυρο μυστικό link.', '⚠️');
+                }
+            }
+        }
+
+        function revealSecretLinkGift() {
+            document.getElementById('sl-hidden-box').classList.add('hidden');
+            document.getElementById('sl-revealed-box').classList.remove('hidden');
+            triggerConfetti();
+        }
+
+        function exitSecretLinkView() {
+            window.location.hash = '';
+            document.getElementById('secret-link-view').classList.add('hidden');
+            document.getElementById('organizer-app').classList.remove('hidden');
+        }
+
+        // Προσθήκη συμμετέχοντα
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const name = nameInput.value.trim();
+            if (!name) return;
+
+            if (participants.length >= MAX_PARTICIPANTS) {
+                showToast(`Έφτασες το όριο των ${MAX_PARTICIPANTS} ατόμων!`, '⚠️');
+                return;
+            }
+
+            if (participants.some(p => p.toLowerCase() === name.toLowerCase())) {
+                showToast('Αυτό το όνομα υπάρχει ήδη!', '⚠️');
+                return;
+            }
+
+            participants.push(name);
+            nameInput.value = '';
+            updateUI();
+        });
+
+        // Διαγραφή συμμετέχοντα
+        function removeParticipant(index) {
+            const removed = participants[index];
+            participants.splice(index, 1);
+            // Καθαρισμός σχετικών εξαιρέσεων
+            exclusions = exclusions.filter(ex => ex.giver !== removed && ex.receiver !== removed);
+            resultsSection.classList.add('hidden');
+            updateUI();
+        }
+
+        // Ενημέρωση λίστας & dropdowns
+        function updateUI() {
+            countBadge.textContent = `${participants.length} / ${MAX_PARTICIPANTS}`;
+            
+            // Λίστα συμμετεχόντων
+            participantsList.innerHTML = '';
+            if (participants.length === 0) {
+                participantsList.appendChild(emptyMsg);
+            } else {
+                participants.forEach((name, idx) => {
+                    const chip = document.createElement('div');
+                    chip.className = 'inline-flex items-center gap-2 px-3.5 py-2 bg-[#fcf9f2] border border-[#e0d6be] rounded-full text-sm font-medium text-[#164232] shadow-sm animate-pop';
+                    chip.innerHTML = `
+                        <span>${escapeHtml(name)}</span>
+                        <button type="button" onclick="removeParticipant(${idx})" class="w-5 h-5 rounded-full bg-[#8b1e24]/10 hover:bg-[#8b1e24] text-[#8b1e24] hover:text-white flex items-center justify-center text-xs transition" title="Διαγραφή">
+                            ✕
+                        </button>
+                    `;
+                    participantsList.appendChild(chip);
+                });
+            }
+
+            // Ενημέρωση dropdowns εξαιρέσεων
+            const optionsHtml = '<option value="">Επίλεξε άτομο...</option>' + 
+                participants.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
+            exGiverSelect.innerHTML = optionsHtml;
+            exReceiverSelect.innerHTML = optionsHtml;
+
+            renderExclusions();
+        }
+
+        // Προσθήκη εξαίρεσης
+        function addExclusion() {
+            const giver = exGiverSelect.value;
+            const receiver = exReceiverSelect.value;
+
+            if (!giver || !receiver) {
+                showToast('Επίλεξε και τα δύο ονόματα.', '⚠️');
+                return;
+            }
+            if (giver === receiver) {
+                showToast('Κανείς δεν μπορεί να τύχει τον εαυτό του ούτως ή άλλως!', 'ℹ️');
+                return;
+            }
+            if (exclusions.some(ex => ex.giver === giver && ex.receiver === receiver)) {
+                showToast('Αυτή η εξαίρεση υπάρχει ήδη.', '⚠️');
+                return;
+            }
+
+            exclusions.push({ giver, receiver });
+            renderExclusions();
+            exGiverSelect.value = '';
+            exReceiverSelect.value = '';
+        }
+
+        function removeExclusion(idx) {
+            exclusions.splice(idx, 1);
+            renderExclusions();
+        }
+
+        function renderExclusions() {
+            exclusionsList.innerHTML = '';
+            exclusions.forEach((ex, idx) => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between px-3.5 py-2 bg-[#fcf9f2] rounded-xl border border-[#e6dcc3] text-sm';
+                row.innerHTML = `
+                    <span>Ο/Η <strong>${escapeHtml(ex.giver)}</strong> δεν θα τύχει με <strong>${escapeHtml(ex.receiver)}</strong></span>
+                    <button onclick="removeExclusion(${idx})" class="text-[#8b1e24] hover:text-red-700 font-bold px-2">✕</button>
+                `;
+                exclusionsList.appendChild(row);
+            });
+        }
+
+        // Αλγόριθμος Κλήρωσης (με σεβασμό στις εξαιρέσεις)
+        function runDraw() {
+            if (participants.length < 3) {
+                showToast('Πρόσθεσε τουλάχιστον 3 άτομα για να γίνει κλήρωση!', '⚠️');
+                return;
+            }
+
+            const solution = solveSecretSanta(participants, exclusions);
+
+            if (!solution) {
+                showToast('Δεν βρέθηκε λύση! Δοκίμασε να αφαιρέσεις μερικές εξαιρέσεις.', '❌');
+                return;
+            }
+
+            drawResults = solution;
+            revealedSet.clear();
+            renderResults();
+            resultsSection.classList.remove('hidden');
+            resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            showToast('Η κλήρωση ολοκληρώθηκε με επιτυχία!', '🎉');
+        }
+
+        function solveSecretSanta(people, exList) {
+            // Έλεγχος περιορισμών με backtracking (εγγυημένη εύρεση λύσης αν υπάρχει για N <= 15)
+            const n = people.length;
+            const forbidden = {};
+            people.forEach(p => {
+                forbidden[p] = new Set([p]); // Κανείς δεν τυχαίνει τον εαυτό του
+            });
+            exList.forEach(ex => {
+                if (forbidden[ex.giver]) forbidden[ex.giver].add(ex.receiver);
+            });
+
+            // Ανακάτεμα για τυχαίο αποτέλεσμα κάθε φορά
+            const givers = [...people].sort(() => Math.random() - 0.5);
+            const availableReceivers = [...people].sort(() => Math.random() - 0.5);
+            const assignment = {};
+
+            function backtrack(idx) {
+                if (idx === n) return true;
+                const giver = givers[idx];
+                // Τυχαία σειρά υποψήφιων παραληπτών
+                const candidates = availableReceivers.filter(r => !forbidden[giver].has(r));
+                for (let i = candidates.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+                }
+
+                for (const receiver of candidates) {
+                    assignment[giver] = receiver;
+                    const remIdx = availableReceivers.indexOf(receiver);
+                    availableReceivers.splice(remIdx, 1);
+
+                    if (backtrack(idx + 1)) return true;
+
+                    availableReceivers.splice(remIdx, 0, receiver);
+                    delete assignment[giver];
+                }
+                return false;
+            }
+
+            return backtrack(0) ? assignment : null;
+        }
+
+        // Εναλλαγή Tabs
+        function switchTab(tab) {
+            const tabPass = document.getElementById('tab-pass');
+            const tabLinks = document.getElementById('tab-links');
+            const viewPass = document.getElementById('view-pass');
+            const viewLinks = document.getElementById('view-links');
+
+            if (tab === 'pass') {
+                tabPass.className = 'flex-1 py-2.5 px-3 rounded-xl text-sm font-bold transition bg-[#8b1e24] text-white shadow';
+                tabLinks.className = 'flex-1 py-2.5 px-3 rounded-xl text-sm font-bold transition text-gray-600 hover:text-[#8b1e24]';
+                viewPass.classList.remove('hidden');
+                viewLinks.classList.add('hidden');
+            } else {
+                tabLinks.className = 'flex-1 py-2.5 px-3 rounded-xl text-sm font-bold transition bg-[#8b1e24] text-white shadow';
+                tabPass.className = 'flex-1 py-2.5 px-3 rounded-xl text-sm font-bold transition text-gray-600 hover:text-[#8b1e24]';
+                viewLinks.classList.remove('hidden');
+                viewPass.classList.add('hidden');
+            }
+        }
+
+        // Εμφάνιση αποτελεσμάτων
+        function renderResults() {
+            const passGrid = document.getElementById('pass-grid');
+            const linksList = document.getElementById('links-list');
+            passGrid.innerHTML = '';
+            linksList.innerHTML = '';
+
+            participants.forEach(giver => {
+                // 1. Κάρτα για "Πέρνα το κινητό"
+                const isDone = revealedSet.has(giver);
+                const card = document.createElement('button');
+                card.onclick = () => openRevealModal(giver);
+                card.className = isDone
+                    ? 'p-4 rounded-2xl border border-gray-200 bg-gray-100 text-gray-400 font-semibold text-sm flex flex-col items-center gap-1 transition'
+                    : 'p-4 rounded-2xl border-2 border-[#c9973e] bg-[#fcf9f2] hover:bg-[#f3e5c3] text-[#164232] font-bold text-sm flex flex-col items-center gap-1 shadow-sm transition transform active:scale-95';
+                card.innerHTML = `
+                    <span class="text-xl">${isDone ? '✓' : '🎁'}</span>
+                    <span>${escapeHtml(giver)}</span>
+                    ${isDone ? '<span class="text-[10px] font-normal">Το είδε</span>' : ''}
+                `;
+                passGrid.appendChild(card);
+
+                // 2. Γραμμή για "Viber / Links"
+                const row = document.createElement('div');
+                row.className = 'flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#fcf9f2] border border-[#e6dcc3]';
+                row.innerHTML = `
+                    <div class="font-bold text-[#164232] flex items-center gap-2">
+                        <span>👤</span> ${escapeHtml(giver)}
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="copySecretLink('${escapeAttr(giver)}')" class="flex-1 sm:flex-none px-3 py-2 bg-[#164232] hover:bg-[#1e5742] text-white text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1">
+                            🔒 Μυστικό Link
+                        </button>
+                        <button onclick="copyDirectMessage('${escapeAttr(giver)}')" class="flex-1 sm:flex-none px-3 py-2 bg-[#c9973e] hover:bg-[#b58634] text-white text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1">
+                            📋 Απλό Μήνυμα
+                        </button>
+                    </div>
+                `;
+                linksList.appendChild(row);
+            });
+        }
+
+        // Modal Logic ("Πέρνα το κινητό")
+        function openRevealModal(giver) {
+            activeModalGiver = giver;
+            document.getElementById('modal-giver-name').textContent = giver;
+            document.getElementById('modal-receiver-name').textContent = drawResults[giver];
+            
+            const budget = document.getElementById('budget-input').value.trim();
+            const dateMsg = document.getElementById('date-input').value.trim();
+            const extraEl = document.getElementById('modal-extra-info');
+            extraEl.innerHTML = `${budget ? `<div>Budget: <strong>${escapeHtml(budget)}</strong></div>` : ''}${dateMsg ? `<div>${escapeHtml(dateMsg)}</div>` : ''}`;
+
+            document.getElementById('modal-step-confirm').classList.remove('hidden');
+            document.getElementById('modal-step-result').classList.add('hidden');
+            const modal = document.getElementById('reveal-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function showActualGift() {
+            document.getElementById('modal-step-confirm').classList.add('hidden');
+            document.getElementById('modal-step-result').classList.remove('hidden');
+            triggerConfetti();
+        }
+
+        function finishReveal() {
+            if (activeModalGiver) {
+                revealedSet.add(activeModalGiver);
+            }
+            closeModal();
+            renderResults();
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('reveal-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            activeModalGiver = null;
+        }
+
+        // Αντιγραφή Μυστικού Link (Base64 hash)
+        function copySecretLink(giver) {
+            const receiver = drawResults[giver];
+            const budget = document.getElementById('budget-input').value.trim();
+            const dateMsg = document.getElementById('date-input').value.trim();
+
+            const payload = { g: giver, r: receiver, b: budget, d: dateMsg };
+            const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+            const baseUrl = window.location.href.split('#')[0];
+            const secretUrl = `${baseUrl}#gift=${encoded}`;
+
+            const msg = `🎅 Γεια σου ${giver}!\nΈγινε η κλήρωση για το Secret Santa!\nΠάτησε το μυστικό σου link για να δεις ποιον έτυχες (μην το στείλεις σε άλλον):\n${secretUrl}`;
+            copyToClipboard(msg, `Αντιγράφηκε το μυστικό link για τον/την ${giver}!`);
+        }
+
+        // Αντιγραφή απλού μηνύματος
+        function copyDirectMessage(giver) {
+            const receiver = drawResults[giver];
+            const budget = document.getElementById('budget-input').value.trim();
+            const dateMsg = document.getElementById('date-input').value.trim();
+
+            let msg = `🎅 Γεια σου ${giver}!\nΣτο Secret Santa έτυχες τον/την: ${receiver}! 🎁`;
+            if (budget) msg += `\n💰 Budget: ${budget}`;
+            if (dateMsg) msg += `\n📅 ${dateMsg}`;
+
+            copyToClipboard(msg, `Αντιγράφηκε το μήνυμα για τον/την ${giver}!`);
+        }
+
+        // Helper αντιγραφής στο clipboard (συμβατό με iFrame)
+        function copyToClipboard(text, successMsg) {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast(successMsg, '📋');
+            } catch (err) {
+                showToast('Δεν ήταν δυνατή η αντιγραφή.', '❌');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        // Toast notification
+        let toastTimeout;
+        function showToast(msg, icon = '✅') {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-msg').textContent = msg;
+            document.getElementById('toast-icon').textContent = icon;
+            toast.classList.remove('opacity-0', 'pointer-events-none');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('opacity-0', 'pointer-events-none');
+            }, 3000);
+        }
+
+        // Security helpers
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        function escapeAttr(text) {
+            return text.replace(/'/g, "\\'");
+        }
+
+        // Απλό, εορταστικό Confetti Animation (χωρίς εξωτερικές βιβλιοθήκες)
+        function triggerConfetti() {
+            const canvas = document.getElementById('confetti-canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            const colors = ['#8b1e24', '#164232', '#c9973e', '#f3e5c3', '#ffffff'];
+            const pieces = Array.from({ length: 80 }, () => ({
+                x: Math.random() * canvas.width,
+                y: Math.random() * -canvas.height * 0.5,
+                size: Math.random() * 8 + 4,
+                color: colors[Math.floor(Math.random() * colors.length)],
+                speedY: Math.random() * 4 + 2.5,
+                speedX: (Math.random() - 0.5) * 3,
+                angle: Math.random() * 360,
+                spin: (Math.random() - 0.5) * 10
+            }));
+
+            let frames = 0;
+            function update() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                pieces.forEach(p => {
+                    p.y += p.speedY;
+                    p.x += p.speedX;
+                    p.angle += p.spin;
+                    ctx.save();
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate((p.angle * Math.PI) / 180);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+                    ctx.restore();
+                });
+                frames++;
+                if (frames < 130) {
+                    requestAnimationFrame(update);
+                } else {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                }
+            }
+            update();
+        }
+    </script>
+</body>
+</html>
